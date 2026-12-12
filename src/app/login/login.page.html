@@ -1,0 +1,57 @@
+<ion-content class="ion-padding" [fullscreen]="true">
+  <div class="contenedor">
+    <div class="marca">
+      <ion-icon name="checkbox-outline"></ion-icon>
+      <h1>Mis Tareas</h1>
+      <p>Tus tareas, en todos tus dispositivos</p>
+    </div>
+
+    <ion-card>
+      <ion-card-content>
+        <ion-segment [(ngModel)]="modo" (ionChange)="error.set(null)">
+          <ion-segment-button value="ingresar"><ion-label>Ingresar</ion-label></ion-segment-button>
+          <ion-segment-button value="registrar"><ion-label>Crear cuenta</ion-label></ion-segment-button>
+        </ion-segment>
+
+        <form (ngSubmit)="enviar()" class="ion-margin-top">
+          <ion-input
+            name="email" type="email" inputmode="email" autocomplete="email"
+            label="Correo" labelPlacement="floating" fill="outline"
+            [(ngModel)]="email" required>
+          </ion-input>
+          <ion-input
+            name="clave" type="password"
+            [autocomplete]="modo === 'ingresar' ? 'current-password' : 'new-password'"
+            label="Contraseña" labelPlacement="floating" fill="outline" class="ion-margin-top"
+            [(ngModel)]="clave" [minlength]="6" required>
+            <ion-input-password-toggle slot="end"></ion-input-password-toggle>
+          </ion-input>
+          @if (modo === 'registrar') {
+            <ion-note>Mínimo 6 caracteres.</ion-note>
+          }
+
+          @if (error()) {
+            <ion-text color="danger"><p class="error">{{ error() }}</p></ion-text>
+          }
+
+          <ion-button expand="block" type="submit" class="ion-margin-top"
+            [disabled]="cargando() || !email || clave.length < 6 || !firebaseConfigurado">
+            @if (cargando()) {
+              <ion-spinner name="crescent"></ion-spinner>
+            } @else {
+              <ion-icon slot="start" [name]="modo === 'ingresar' ? 'log-in-outline' : 'person-add-outline'"></ion-icon>
+              {{ modo === 'ingresar' ? 'Ingresar' : 'Crear cuenta' }}
+            }
+          </ion-button>
+        </form>
+
+        @if (!firebaseConfigurado) {
+          <ion-text color="warning">
+            <p class="aviso"><ion-icon name="warning-outline"></ion-icon>
+              Falta configurar Firebase en <code>src/environments/environment.ts</code>.</p>
+          </ion-text>
+        }
+      </ion-card-content>
+    </ion-card>
+  </div>
+</ion-content>

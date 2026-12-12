@@ -1,0 +1,193 @@
+<ion-header [translucent]="true">
+  <ion-toolbar color="primary">
+    <ion-title>Mis Tareas</ion-title>
+    <ion-buttons slot="end">
+      <ion-button aria-label="Importar tareas desde API" (click)="importar()" [disabled]="!tareasService.enLinea()">
+        <ion-icon slot="icon-only" name="cloud-download-outline"></ion-icon>
+      </ion-button>
+      <ion-button aria-label="Cerrar sesión" (click)="cerrarSesion()">
+        <ion-icon slot="icon-only" name="log-out-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="ion-padding">
+  <ion-refresher slot="fixed" (ionRefresh)="refrescar($event)">
+    <ion-refresher-content pullingText="Desliza para sincronizar"></ion-refresher-content>
+  </ion-refresher>
+
+  <!-- Estado de sesión y sincronización -->
+  <div class="estado">
+    <span class="usuario">{{ auth.usuario()?.email }}</span>
+    @switch (tareasService.estadoSync()) {
+      @case ('sincronizado') {
+        <ion-chip color="success" outline><ion-icon name="cloud-done-outline"></ion-icon><ion-label>Sincronizado</ion-label></ion-chip>
+      }
+      @case ('pendiente') {
+        <ion-chip color="warning" outline><ion-icon name="cloud-upload-outline"></ion-icon><ion-label>Sincronizando…</ion-label></ion-chip>
+      }
+      @case ('sin-conexion') {
+        <ion-chip color="medium" outline><ion-icon name="cloud-offline-outline"></ion-icon><ion-label>Sin conexión</ion-label></ion-chip>
+      }
+      @case ('error') {
+        <ion-chip color="danger" outline><ion-icon name="alert-circle-outline"></ion-icon><ion-label>Error de sincronización</ion-label></ion-chip>
+      }
+    }
+  </div>
+
+  <!-- Formulario: agregar / editar tarea -->
+  <ion-card class="form-card">
+    <ion-card-header>
+      <ion-card-title>{{ enEdicion ? 'Editar tarea' : 'Nueva tarea' }}</ion-card-title>
+    </ion-card-header>
+    <ion-card-content>
+      <form #form="ngForm" (ngSubmit)="guardar(form)">
+        <ion-input
+          name="titulo"
+          label="Título"
+          labelPlacement="floating"
+          fill="outline"
+          placeholder="Ej: Estudiar para la prueba"
+          [(ngModel)]="titulo"
+          [maxlength]="60"
+          [counter]="true"
+          required
+          errorText="El título es obligatorio">
+        </ion-input>
+
+        <ion-textarea
+          name="descripcion"
+          label="Descripción"
+          labelPlacement="floating"
+          fill="outline"
+          placeholder="Detalles de la tarea (opcional)"
+          [(ngModel)]="descripcion"
+          [autoGrow]="true"
+          [maxlength]="200"
+          class="ion-margin-top">
+        </ion-textarea>
+
+        <!-- Periféricos: cámara y GPS -->
+        <div class="perifericos">
+          @if (foto) {
+            <div class="preview">
+              <img [src]="foto" alt="Imagen adjunta a la tarea" />
+              <ion-button fill="clear" size="small" color="danger" class="quitar" aria-label="Quitar imagen" (click)="quitarFoto()">
+                <ion-icon slot="icon-only" name="close-circle"></ion-icon>
+              </ion-button>
+            </div>
+          }
+          <ion-button fill="outline" size="small" type="button" (click)="elegirFuenteFoto()">
+            <ion-icon slot="start" name="camera-outline"></ion-icon>
+            {{ foto ? 'Cambiar foto' : 'Adjuntar foto' }}
+          </ion-button>
+
+          @if (!enEdicion) {
+            <ion-toggle name="registrarUbicacion" [(ngModel)]="registrarUbicacion" labelPlacement="end" justify="start">
+              <ion-icon name="location-outline"></ion-icon> Registrar ubicación
+            </ion-toggle>
+          }
+        </div>
+
+        <div class="acciones">
+          @if (enEdicion) {
+            <ion-button fill="outline" color="medium" type="button" (click)="cancelarEdicion(form)">
+              <ion-icon slot="start" name="close-outline"></ion-icon>
+              Cancelar
+            </ion-button>
+          }
+          <ion-button type="submit" [disabled]="!titulo.trim() || guardando()">
+            @if (guardando()) {
+              <ion-spinner name="crescent" slot="start"></ion-spinner>
+              {{ registrarUbicacion && !enEdicion ? 'Obteniendo ubicación…' : 'Guardando…' }}
+            } @else {
+              <ion-icon slot="start" [name]="enEdicion ? 'save-outline' : 'add-circle-outline'"></ion-icon>
+              {{ enEdicion ? 'Guardar cambios' : 'Agregar tarea' }}
+            }
+          </ion-button>
+        </div>
+      </form>
+    </ion-card-content>
+  </ion-card>
+
+  <!-- Lista de tareas -->
+  <ion-list lines="full" class="lista" [inset]="true">
+    <ion-list-header>
+      <ion-label>Tareas</ion-label>
+      <ion-badge color="primary" class="ion-margin-end">
+        {{ tareasService.pendientes() }} {{ tareasService.pendientes() === 1 ? 'pendiente' : 'pendientes' }} / {{ tareasService.total() }}
+      </ion-badge>
+    </ion-list-header>
+
+    @for (tarea of tareasService.tareas(); track tarea.id) {
+      <ion-item [class.editando]="enEdicion?.id === tarea.id">
+        <ion-checkbox
+          slot="start"
+          aria-label="Marcar como completada"
+          [checked]="tarea.completada"
+          (ionChange)="alternar(tarea)">
+        </ion-checkbox>
+
+        @if (tarea.foto) {
+          <ion-thumbnail slot="start" class="miniatura" (click)="fotoAmpliada.set(tarea.foto!)">
+            <img [src]="tarea.foto" [alt]="'Foto de ' + tarea.titulo" />
+          </ion-thumbnail>
+        }
+
+        <ion-label [class.completada]="tarea.completada">
+          <h2>
+            {{ tarea.titulo }}
+            @if (tarea.origen === 'api') { <ion-badge color="tertiary" class="etiqueta"><ion-icon name="globe-outline"></ion-icon> API</ion-badge> }
+          </h2>
+          @if (tarea.descripcion) {
+            <p>{{ tarea.descripcion }}</p>
+          }
+          @if (tarea.ubicacion; as u) {
+            <p class="ubicacion">
+              <ion-icon name="location-outline"></ion-icon>
+              <a [href]="urlMapa(u)" target="_blank" rel="noopener">
+                {{ u.direccion || ((u.latitud | number: '1.4-4') + ', ' + (u.longitud | number: '1.4-4')) }}
+              </a>
+              <span class="precision">{{ formatoPrecision(u.precision) }}</span>
+            </p>
+          }
+          <ion-note>
+            {{ tarea.fechaCreacion | date: 'dd/MM/yyyy HH:mm' }}
+            @if (!tarea.sincronizada) { · <ion-icon name="cloud-upload-outline" aria-label="Pendiente de sincronizar"></ion-icon> pendiente }
+          </ion-note>
+        </ion-label>
+
+        <ion-button slot="end" fill="clear" aria-label="Editar tarea" (click)="editar(tarea)">
+          <ion-icon slot="icon-only" name="create-outline"></ion-icon>
+        </ion-button>
+        <ion-button slot="end" fill="clear" color="danger" aria-label="Eliminar tarea" (click)="eliminar(tarea)">
+          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+        </ion-button>
+      </ion-item>
+    } @empty {
+      <div class="vacio">
+        <ion-icon name="clipboard-outline"></ion-icon>
+        <p>No tienes tareas todavía.<br>Agrega la primera o impórtalas con <ion-icon name="cloud-download-outline"></ion-icon>.</p>
+      </div>
+    }
+  </ion-list>
+
+  <!-- Visor de imagen -->
+  <ion-modal [isOpen]="!!fotoAmpliada()" (didDismiss)="fotoAmpliada.set(null)">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar>
+          <ion-title>Imagen adjunta</ion-title>
+          <ion-buttons slot="end">
+            <ion-button (click)="fotoAmpliada.set(null)">Cerrar</ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="visor">
+        <img [src]="fotoAmpliada()" alt="Imagen adjunta ampliada" />
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+
+</ion-content>

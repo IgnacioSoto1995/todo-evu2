@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Reglas de seguridad de Cloud Firestore para "Mis Tareas".
+// Copiar en: Consola de Firebase → Firestore Database → Reglas → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cada usuario solo puede leer y escribir las tareas bajo su propio UID.
+    match /usuarios/{uid}/tareas/{tareaId} {
+      allow read, delete: if esDueno(uid);
+      allow create, update: if esDueno(uid) && tareaValida();
+    }
+
+    function esDueno(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Validación del lado del servidor: no se confía solo en la app.
+    function tareaValida() {
+      let t = request.resource.data;
+      return t.titulo is string && t.titulo.size() > 0 && t.titulo.size() <= 60
+        && t.descripcion is string && t.descripcion.size() <= 200
+        && t.completada is bool
+        && t.actualizadaEn is int
+        && t.origen in ['local', 'api']
+        && (!('foto' in t) || t.foto == null || (t.foto is string && t.foto.size() < 1000000))
+        && (!('ubicacion' in t) || t.ubicacion == null || (
+              t.ubicacion.latitud is number && t.ubicacion.latitud >= -90 && t.ubicacion.latitud <= 90
+              && t.ubicacion.longitud is number && t.ubicacion.longitud >= -180 && t.ubicacion.longitud <= 180));
+    }
+  }
+}
