@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { CameraResultType, CameraSource } from '@capacitor/camera';
 import { CAMERA } from '../core/plugins';
+import { registro } from '../core/registro';
 
 export type EstadoPermiso = 'granted' | 'denied' | 'prompt';
 export type FuenteFoto = 'camara' | 'galeria';
@@ -8,6 +9,9 @@ export type FuenteFoto = 'camara' | 'galeria';
 export type ResultadoFoto =
   | { ok: true; dataUrl: string; bytes: number }
   | { ok: false; motivo: 'denegado' | 'cancelado' | 'invalida' | 'error'; mensaje: string };
+
+/** Tiempo máximo para decodificar la imagen antes de comprimirla. */
+export const TIEMPO_MAX_DECODIFICAR_MS = 5000;
 
 /** Tamaño máximo aceptado para una foto (Firestore admite documentos de hasta 1 MiB). */
 export const MAX_BYTES_FOTO = 700 * 1024;
@@ -50,7 +54,12 @@ export class CamaraService {
    * Captura una foto. Solo se llama a la cámara si el permiso no está denegado
    * (principio de mínimo privilegio: se pide el permiso en el momento en que se necesita).
    */
-  async tomarFoto(fuente: FuenteFoto = 'camara'): Promise<ResultadoFoto> {
+  tomarFoto(fuente: FuenteFoto = 'camara'): Promise<ResultadoFoto> {
+    return registro.medir('Camara', `tomarFoto(${fuente})`, () => this.capturar(fuente),
+      r => (r.ok ? `ok, ${Math.round(r.bytes / 1024)} KB` : r.motivo));
+  }
+
+  private async capturar(fuente: FuenteFoto): Promise<ResultadoFoto> {
     let permiso = await this.estadoPermiso(fuente);
     if (permiso === 'prompt') {
       permiso = await this.solicitarPermiso(fuente);
@@ -97,8 +106,11 @@ export class CamaraService {
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const i = new Image();
-        i.onload = () => resolve(i);
-        i.onerror = reject;
+        // Si la imagen nunca dispara onload/onerror, la promesa no se debe quedar colgada
+        // (error detectado al ejecutar las pruebas en Jest/jsdom; ver informe EVU3).
+        const espera = setTimeout(() => reject(new Error('timeout-imagen')), TIEMPO_MAX_DECODIFICAR_MS);
+        i.onload = () => { clearTimeout(espera); resolve(i); };
+        i.onerror = e => { clearTimeout(espera); reject(e); };
         i.src = dataUrl;
       });
       const escala = Math.min(1, anchoMax / img.naturalWidth);
@@ -111,7 +123,8 @@ export class CamaraService {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL('image/jpeg', calidad);
-    } catch {
+    } catch (e) {
+      registro.warn('Camara', 'No se pudo comprimir la imagen; se valida la original', e);
       return dataUrl;
     }
   }

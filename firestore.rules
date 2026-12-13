@@ -18,7 +18,11 @@ service cloud.firestore {
     // Validación del lado del servidor: no se confía solo en la app.
     function tareaValida() {
       let t = request.resource.data;
-      return t.titulo is string && t.titulo.size() > 0 && t.titulo.size() <= 60
+      // EVU3 (hallazgo de la prueba de penetración): solo se aceptan los campos del modelo.
+      // Antes un cliente podía agregar campos arbitrarios (p. ej. "admin": true) al documento.
+      return t.keys().hasOnly(['id', 'titulo', 'descripcion', 'completada', 'fechaCreacion',
+                               'actualizadaEn', 'foto', 'ubicacion', 'origen'])
+        && t.titulo is string && t.titulo.size() > 0 && t.titulo.size() <= 60
         && t.descripcion is string && t.descripcion.size() <= 200
         && t.completada is bool
         && t.actualizadaEn is int

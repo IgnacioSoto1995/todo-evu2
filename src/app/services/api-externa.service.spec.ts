@@ -23,7 +23,7 @@ describe('ApiExternaService (integración con servicios web)', () => {
       servicio.importarTareas(5).subscribe();
       const req = http.expectOne(r => r.url === environment.apiTareasUrl);
       expect(req.request.method).toBe('GET');
-      expect(req.request.url.startsWith('https://')).toBeTrue();
+      expect(req.request.url.startsWith('https://')).toBe(true);
       expect(req.request.params.get('_limit')).toBe('5');
       expect(req.request.params.get('completed')).toBe('false');
       req.flush([]);

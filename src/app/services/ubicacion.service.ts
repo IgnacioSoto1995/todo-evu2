@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { GEOLOCATION } from '../core/plugins';
+import { registro } from '../core/registro';
 import { EstadoPermiso } from './camara.service';
 
 export interface Coordenadas {
@@ -45,7 +46,12 @@ export class UbicacionService {
     }
   }
 
-  async obtenerUbicacion(): Promise<ResultadoUbicacion> {
+  obtenerUbicacion(): Promise<ResultadoUbicacion> {
+    return registro.medir('GPS', 'obtenerUbicacion', () => this.ubicar(),
+      r => (r.ok ? `ok, precisión ${r.coordenadas.precision} m` : r.motivo));
+  }
+
+  private async ubicar(): Promise<ResultadoUbicacion> {
     let permiso = await this.estadoPermiso();
     if (permiso === 'prompt') {
       permiso = await this.solicitarPermiso();

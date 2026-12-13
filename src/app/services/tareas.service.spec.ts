@@ -2,11 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { NetworkPlugin } from '@capacitor/network';
 import { PreferencesPlugin } from '@capacitor/preferences';
 import { of } from 'rxjs';
+import { ALMACEN_CLAVES } from '../core/almacen-claves';
 import { NETWORK, PREFERENCES } from '../core/plugins';
+import { crearAlmacenClavesMemoria } from '../../testing/almacen-claves-memoria';
+import { AlmacenamientoService } from './almacenamiento.service';
 import { Tarea } from '../models/tarea.model';
 import { ApiExternaService } from './api-externa.service';
 import { TareasRemotasService } from './tareas-remotas.service';
 import { TareasService } from './tareas.service';
+import { crearMock } from '../../testing/mocks';
 
 /** Preferences en memoria (sustituye al almacenamiento del dispositivo). */
 function crearPreferencesFalso() {
@@ -39,8 +43,8 @@ const esperar = () => new Promise(r => setTimeout(r, 0));
 
 describe('TareasService (almacenamiento local + sincronización)', () => {
   let servicio: TareasService;
-  let remoto: jasmine.SpyObj<TareasRemotasService>;
-  let api: jasmine.SpyObj<ApiExternaService>;
+  let remoto: jest.Mocked<TareasRemotasService>;
+  let api: jest.Mocked<ApiExternaService>;
   let prefs: ReturnType<typeof crearPreferencesFalso>;
   let red: ReturnType<typeof crearRedFalsa>;
   let emitirRemoto: (t: Tarea[]) => void;
@@ -48,19 +52,20 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
   function configurar(conectado = true) {
     prefs = crearPreferencesFalso();
     red = crearRedFalsa(conectado);
-    remoto = jasmine.createSpyObj<TareasRemotasService>('TareasRemotasService', ['escuchar', 'guardar', 'eliminar']);
-    remoto.escuchar.and.callFake((_uid, alCambiar) => {
+    remoto = crearMock<TareasRemotasService>(['escuchar', 'guardar', 'eliminar']);
+    remoto.escuchar.mockImplementation((_uid, alCambiar) => {
       emitirRemoto = alCambiar;
       return () => undefined;
     });
-    remoto.guardar.and.resolveTo();
-    remoto.eliminar.and.resolveTo();
-    api = jasmine.createSpyObj<ApiExternaService>('ApiExternaService', ['obtenerDireccion', 'importarTareas']);
-    api.obtenerDireccion.and.returnValue(of('Avenida Salvador 364, Providencia'));
+    remoto.guardar.mockResolvedValue();
+    remoto.eliminar.mockResolvedValue();
+    api = crearMock<ApiExternaService>(['obtenerDireccion', 'importarTareas']);
+    api.obtenerDireccion.mockReturnValue(of('Avenida Salvador 364, Providencia'));
 
     TestBed.configureTestingModule({
       providers: [
         { provide: PREFERENCES, useValue: prefs.plugin },
+        { provide: ALMACEN_CLAVES, useValue: crearAlmacenClavesMemoria() },
         { provide: NETWORK, useValue: red.plugin },
         { provide: TareasRemotasService, useValue: remoto },
         { provide: ApiExternaService, useValue: api },
@@ -69,7 +74,8 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
     servicio = TestBed.inject(TareasService);
   }
 
-  const guardadoLocal = () => JSON.parse(prefs.datos.get('tareas_u1') ?? '{}');
+  /** Lo guardado en el dispositivo está cifrado: se lee a través del servicio. */
+  const guardadoLocal = () => TestBed.inject(AlmacenamientoService).cargar('u1');
 
   it('guarda la tarea en el dispositivo y la sincroniza con el servidor', async () => {
     configurar(true);
@@ -79,9 +85,9 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
     await esperar();
 
     expect(t.titulo).toBe('Comprar pan');
-    expect(guardadoLocal().tareas[0].id).toBe(t.id);
-    expect(remoto.guardar).toHaveBeenCalledWith('u1', jasmine.objectContaining({ id: t.id }));
-    expect(servicio.tareas()[0].sincronizada).toBeTrue();
+    expect((await guardadoLocal()).tareas[0].id).toBe(t.id);
+    expect(remoto.guardar).toHaveBeenCalledWith('u1', expect.objectContaining({ id: t.id }));
+    expect(servicio.tareas()[0].sincronizada).toBe(true);
     expect(servicio.estadoSync()).toBe('sincronizado');
   });
 
@@ -109,7 +115,7 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
     await esperar();
     expect(remoto.guardar).not.toHaveBeenCalled();
     expect(servicio.estadoSync()).toBe('sin-conexion');
-    expect(guardadoLocal().tareas[0].sincronizada).toBeFalse();
+    expect((await guardadoLocal()).tareas[0].sincronizada).toBe(false);
 
     red.cambiar(true);
     await esperar();
@@ -124,24 +130,24 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
     const t = await servicio.agregar({ titulo: 'Borrar', descripcion: '' });
 
     await servicio.eliminar(t.id);
-    expect(guardadoLocal().eliminacionesPendientes).toEqual([t.id]);
+    expect((await guardadoLocal()).eliminacionesPendientes).toEqual([t.id]);
 
     red.cambiar(true);
     await esperar();
     await esperar();
     expect(remoto.eliminar).toHaveBeenCalledWith('u1', t.id);
-    expect(guardadoLocal().eliminacionesPendientes).toEqual([]);
+    expect((await guardadoLocal()).eliminacionesPendientes).toEqual([]);
   });
 
   it('marca error de sincronización si el servidor rechaza la escritura', async () => {
     configurar(true);
-    remoto.guardar.and.rejectWith(new Error('permission-denied'));
+    remoto.guardar.mockRejectedValue(new Error('permission-denied'));
     await servicio.iniciar('u1');
 
     await servicio.agregar({ titulo: 'Falla', descripcion: '' });
     await esperar();
 
-    expect(servicio.tareas()[0].sincronizada).toBeFalse();
+    expect(servicio.tareas()[0].sincronizada).toBe(false);
     expect(servicio.estadoSync()).toBe('error');
   });
 
@@ -221,6 +227,6 @@ describe('TareasService (almacenamiento local + sincronización)', () => {
     expect(await servicio.importar(lote)).toBe(2);
     expect(await servicio.importar(lote)).toBe(0);
     expect(servicio.total()).toBe(2);
-    expect(servicio.tareas().every(t => t.origen === 'api')).toBeTrue();
+    expect(servicio.tareas().every(t => t.origen === 'api')).toBe(true);
   });
 });

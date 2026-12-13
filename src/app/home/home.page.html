@@ -2,7 +2,7 @@
   <ion-toolbar color="primary">
     <ion-title>Mis Tareas</ion-title>
     <ion-buttons slot="end">
-      <ion-button aria-label="Importar tareas desde API" (click)="importar()" [disabled]="!tareasService.enLinea()">
+      <ion-button data-testid="btn-importar" aria-label="Importar tareas desde API" (click)="importar()" [disabled]="!tareasService.enLinea()">
         <ion-icon slot="icon-only" name="cloud-download-outline"></ion-icon>
       </ion-button>
       <ion-button aria-label="Cerrar sesión" (click)="cerrarSesion()">
@@ -19,7 +19,7 @@
 
   <!-- Estado de sesión y sincronización -->
   <div class="estado">
-    <span class="usuario">{{ auth.usuario()?.email }}</span>
+    <span class="usuario" data-testid="usuario">{{ auth.usuario()?.email }}</span>
     @switch (tareasService.estadoSync()) {
       @case ('sincronizado') {
         <ion-chip color="success" outline><ion-icon name="cloud-done-outline"></ion-icon><ion-label>Sincronizado</ion-label></ion-chip>
@@ -44,6 +44,7 @@
     <ion-card-content>
       <form #form="ngForm" (ngSubmit)="guardar(form)">
         <ion-input
+          data-testid="titulo"
           name="titulo"
           label="Título"
           labelPlacement="floating"
@@ -72,19 +73,19 @@
         <div class="perifericos">
           @if (foto) {
             <div class="preview">
-              <img [src]="foto" alt="Imagen adjunta a la tarea" />
+              <img data-testid="preview-foto" [src]="foto" alt="Imagen adjunta a la tarea" />
               <ion-button fill="clear" size="small" color="danger" class="quitar" aria-label="Quitar imagen" (click)="quitarFoto()">
                 <ion-icon slot="icon-only" name="close-circle"></ion-icon>
               </ion-button>
             </div>
           }
-          <ion-button fill="outline" size="small" type="button" (click)="elegirFuenteFoto()">
+          <ion-button data-testid="btn-foto" fill="outline" size="small" type="button" (click)="elegirFuenteFoto()">
             <ion-icon slot="start" name="camera-outline"></ion-icon>
             {{ foto ? 'Cambiar foto' : 'Adjuntar foto' }}
           </ion-button>
 
           @if (!enEdicion) {
-            <ion-toggle name="registrarUbicacion" [(ngModel)]="registrarUbicacion" labelPlacement="end" justify="start">
+            <ion-toggle data-testid="toggle-ubicacion" name="registrarUbicacion" [(ngModel)]="registrarUbicacion" labelPlacement="end" justify="start">
               <ion-icon name="location-outline"></ion-icon> Registrar ubicación
             </ion-toggle>
           }
@@ -97,7 +98,7 @@
               Cancelar
             </ion-button>
           }
-          <ion-button type="submit" [disabled]="!titulo.trim() || guardando()">
+          <ion-button data-testid="btn-guardar" type="submit" [disabled]="!titulo.trim() || guardando()">
             @if (guardando()) {
               <ion-spinner name="crescent" slot="start"></ion-spinner>
               {{ registrarUbicacion && !enEdicion ? 'Obteniendo ubicación…' : 'Guardando…' }}
@@ -121,7 +122,7 @@
     </ion-list-header>
 
     @for (tarea of tareasService.tareas(); track tarea.id) {
-      <ion-item [class.editando]="enEdicion?.id === tarea.id">
+      <ion-item data-testid="tarea" [class.editando]="enEdicion?.id === tarea.id">
         <ion-checkbox
           slot="start"
           aria-label="Marcar como completada"
@@ -144,7 +145,7 @@
             <p>{{ tarea.descripcion }}</p>
           }
           @if (tarea.ubicacion; as u) {
-            <p class="ubicacion">
+            <p class="ubicacion" data-testid="ubicacion">
               <ion-icon name="location-outline"></ion-icon>
               <a [href]="urlMapa(u)" target="_blank" rel="noopener">
                 {{ u.direccion || ((u.latitud | number: '1.4-4') + ', ' + (u.longitud | number: '1.4-4')) }}

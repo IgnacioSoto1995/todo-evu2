@@ -15,12 +15,12 @@
 
         <form (ngSubmit)="enviar()" class="ion-margin-top">
           <ion-input
-            name="email" type="email" inputmode="email" autocomplete="email"
+            data-testid="email" name="email" type="email" inputmode="email" autocomplete="email"
             label="Correo" labelPlacement="floating" fill="outline"
             [(ngModel)]="email" required>
           </ion-input>
           <ion-input
-            name="clave" type="password"
+            data-testid="clave" name="clave" type="password"
             [autocomplete]="modo === 'ingresar' ? 'current-password' : 'new-password'"
             label="Contraseña" labelPlacement="floating" fill="outline" class="ion-margin-top"
             [(ngModel)]="clave" [minlength]="6" required>
@@ -31,10 +31,10 @@
           }
 
           @if (error()) {
-            <ion-text color="danger"><p class="error">{{ error() }}</p></ion-text>
+            <ion-text color="danger"><p class="error" data-testid="error-login">{{ error() }}</p></ion-text>
           }
 
-          <ion-button expand="block" type="submit" class="ion-margin-top"
+          <ion-button data-testid="btn-ingresar" expand="block" type="submit" class="ion-margin-top"
             [disabled]="cargando() || !email || clave.length < 6 || !firebaseConfigurado">
             @if (cargando()) {
               <ion-spinner name="crescent"></ion-spinner>

@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { PluginListenerHandle } from '@capacitor/core';
 import { firstValueFrom } from 'rxjs';
 import { NETWORK } from '../core/plugins';
+import { registro } from '../core/registro';
 import { DatosTarea, OrigenTarea, Tarea } from '../models/tarea.model';
 import { AlmacenamientoService } from './almacenamiento.service';
 import { ApiExternaService, TareaImportada } from './api-externa.service';
@@ -60,6 +61,7 @@ export class TareasService {
       this.enLinea.set(estado.connected);
       this.oyenteRed = await this.red.addListener('networkStatusChange', s => {
         this.enLinea.set(s.connected);
+        registro.info('Red', s.connected ? 'Conexión recuperada: sincronizando pendientes' : 'Sin conexión: modo offline');
         if (s.connected) void this.sincronizarPendientes();
       });
     } catch {
@@ -147,6 +149,7 @@ export class TareasService {
   /** Sube todo lo pendiente (creaciones, ediciones y eliminaciones hechas sin conexión). */
   async sincronizarPendientes(): Promise<void> {
     if (!this.uid) return;
+    registro.debug('Sync', `Pendientes: ${this._tareas().filter(x => !x.sincronizada).length} cambios, ${this._eliminacionesPendientes().length} eliminaciones`);
     for (const id of this._eliminacionesPendientes()) await this.borrarRemoto(id);
     for (const t of this._tareas().filter(x => !x.sincronizada)) await this.subir(t);
   }
@@ -197,7 +200,8 @@ export class TareasService {
         ),
       );
       await this.persistir();
-    } catch {
+    } catch (e) {
+      registro.error('Sync', `No se pudo subir la tarea ${tarea.id}`, e);
       this.errorSync.set('Algunos cambios no se pudieron sincronizar.');
     }
   }
@@ -209,7 +213,8 @@ export class TareasService {
       await this.remoto.eliminar(uid, id);
       this._eliminacionesPendientes.update(ids => ids.filter(x => x !== id));
       await this.persistir();
-    } catch {
+    } catch (e) {
+      registro.error('Sync', `No se pudo eliminar la tarea ${id} en el servidor`, e);
       this.errorSync.set('Algunos cambios no se pudieron sincronizar.');
     }
   }

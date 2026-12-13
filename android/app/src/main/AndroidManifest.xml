@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- EVU3 (auditoría): sin respaldo automático de datos de la app (evita extraerlos con adb backup)
+         y sin tráfico HTTP sin cifrar también en Android 6-8 (desde Android 9 ya es así por defecto). -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
